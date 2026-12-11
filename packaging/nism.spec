@@ -28,5 +28,9 @@ cp -a %{_stage}/. %{buildroot}/
 /usr/share/icons/hicolor/scalable/apps/io.github.tuzkituan.nism.svg
 
 %changelog
+* Fri Dec 11 2026 Tuan Nguyen <tuannguyenitpy@gmail.com> - 0.1.1-1
+- AppImages and apps installed into the home folder
+- Suggest only what nothing else needs
+
 * Fri Dec 11 2026 Tuan Nguyen <tuannguyenitpy@gmail.com> - 0.1.0-1
 - First release
