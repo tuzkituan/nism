@@ -10,7 +10,7 @@ mod rpm;
 mod run;
 mod usage;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -75,6 +75,8 @@ pub struct Inventory {
     /// Packages nothing needs anymore, as indexes into `packages`.
     pub leftovers: Vec<usize>,
     usage: Option<usage::Usage>,
+    /// Packages other software depends on: no removal hints for these.
+    needed: HashSet<usize>,
 }
 
 impl Inventory {
@@ -109,12 +111,28 @@ impl Inventory {
             .collect();
 
         let apps = apps::find(&packages);
-        Self {
+        let mut inv = Self {
             packages,
             apps,
             leftovers,
             usage: usage::Usage::load(),
-        }
+            needed: HashSet::new(),
+        };
+        // Only suggest what can actually go: ask the package manager about
+        // each hinted package and drop the hint when something needs it.
+        let mut hinted: Vec<usize> = (0..inv.packages.len())
+            .filter(|&i| inv.package_hint(i).is_some_and(|h| h.removable()))
+            .chain(
+                inv.apps
+                    .iter()
+                    .filter(|a| inv.app_hint(a).is_some_and(|h| h.removable()))
+                    .map(|a| a.package),
+            )
+            .collect();
+        hinted.sort_unstable();
+        hinted.dedup();
+        inv.needed = hinted.into_iter().filter(|&i| plan(&inv, &[i]).is_err()).collect();
+        inv
     }
 
     /// Why an app looks safe to remove, or that it must stay.
@@ -122,6 +140,9 @@ impl Inventory {
         let pkg = &self.packages[app.package];
         if pkg.protected {
             return Some(Hint::Protected);
+        }
+        if self.needed.contains(&app.package) {
+            return None;
         }
         if let Some(reason) = advice::extra(&app.id).or_else(|| advice::extra(&pkg.name)) {
             return Some(Hint::Extra(reason));
@@ -137,6 +158,9 @@ impl Inventory {
         let pkg = &self.packages[i];
         if pkg.protected {
             return Some(Hint::Protected);
+        }
+        if self.needed.contains(&i) {
+            return None;
         }
         let mut apps = self.apps.iter().filter(|a| a.package == i).peekable();
         if apps.peek().is_none() {
