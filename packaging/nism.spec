@@ -28,6 +28,9 @@ cp -a %{_stage}/. %{buildroot}/
 /usr/share/icons/hicolor/scalable/apps/io.github.tuzkituan.nism.svg
 
 %changelog
+* Fri Dec 11 2026 Tuan Nguyen <tuannguyenitpy@gmail.com> - 0.1.3-1
+- Delete app data that holds files of other users (containers) with the password
+
 * Fri Dec 11 2026 Tuan Nguyen <tuannguyenitpy@gmail.com> - 0.1.2-1
 - Option to delete the data an app leaves behind
 
