@@ -61,6 +61,7 @@ fn parse(lines: &[String]) -> Vec<Package> {
                 protected: false,
                 user: *installation == "user",
                 desktop_files: Vec::new(),
+                local: None,
             })
         })
         .collect()

@@ -6,11 +6,12 @@ use std::path::{Path, PathBuf};
 
 use crate::{App, Package};
 
-struct Entry {
-    name: String,
-    comment: String,
-    icon: Option<String>,
-    shown: bool,
+pub struct Entry {
+    pub name: String,
+    pub comment: String,
+    pub icon: Option<String>,
+    pub exec: Option<String>,
+    pub shown: bool,
 }
 
 pub fn find(packages: &[Package]) -> Vec<App> {
@@ -61,13 +62,16 @@ pub fn find(packages: &[Package]) -> Vec<App> {
     apps
 }
 
+/// `$XDG_DATA_HOME`, usually `~/.local/share`.
+pub fn user_data() -> PathBuf {
+    std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"))
+}
+
 fn data_dirs() -> Vec<PathBuf> {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    let mut dirs = vec![
-        std::env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .unwrap_or(home.join(".local/share")),
-    ];
+    let mut dirs = vec![user_data()];
     let sys = std::env::var("XDG_DATA_DIRS").unwrap_or_default();
     let sys = if sys.is_empty() {
         "/usr/local/share:/usr/share".into()
@@ -95,7 +99,7 @@ fn data_dirs() -> Vec<PathBuf> {
 }
 
 /// Desktop file IDs under an applications dir: `kde/foo.desktop` is `kde-foo`.
-fn desktop_files(root: &Path) -> Vec<(String, PathBuf)> {
+pub fn desktop_files(root: &Path) -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
@@ -116,7 +120,7 @@ fn desktop_files(root: &Path) -> Vec<(String, PathBuf)> {
     out
 }
 
-fn parse(text: &str) -> Option<Entry> {
+pub fn parse(text: &str) -> Option<Entry> {
     let mut in_main = false;
     let mut kv: HashMap<&str, &str> = HashMap::new();
     for line in text.lines() {
@@ -143,6 +147,7 @@ fn parse(text: &str) -> Option<Entry> {
         name: kv.get("Name")?.to_string(),
         comment: kv.get("Comment").or(kv.get("GenericName")).unwrap_or(&"").to_string(),
         icon: kv.get("Icon").filter(|i| !i.is_empty()).map(|i| i.to_string()),
+        exec: kv.get("Exec").map(|e| e.to_string()),
         shown: !yes("NoDisplay") && !yes("Hidden") && for_us,
     })
 }

@@ -90,6 +90,7 @@ fn parse_status(text: &str, auto: &HashSet<String>) -> Vec<Package> {
                 protected: field(&p, "Essential") == Some("yes") || matches!(priority, "required" | "important"),
                 user: false,
                 desktop_files: Vec::new(),
+                local: None,
                 name,
             })
         })

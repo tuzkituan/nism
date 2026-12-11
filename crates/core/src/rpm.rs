@@ -46,6 +46,7 @@ fn parse(lines: &[String], chosen: &HashSet<String>) -> Vec<Package> {
                 protected: false,
                 user: false,
                 desktop_files: Vec::new(),
+                local: None,
                 name,
             })
         })

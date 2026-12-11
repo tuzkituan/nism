@@ -175,6 +175,7 @@ pub fn is_spare_browser<'a>(id: &str, mut all: impl Iterator<Item = &'a str>) ->
 /// Package names (or prefixes ending in `*`) that a working desktop needs.
 const PROTECTED: &[&str] = &[
     "nism",
+    "io.github.tuzkituan.nism",
     // Base system
     "base",
     "filesystem",

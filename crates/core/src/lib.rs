@@ -4,6 +4,7 @@ mod advice;
 mod apps;
 mod dpkg;
 mod flatpak;
+mod local;
 mod pacman;
 mod remove;
 mod rpm;
@@ -23,6 +24,10 @@ pub enum Source {
     Apt,
     Dnf,
     Flatpak,
+    /// An AppImage in the home folder.
+    AppImage,
+    /// A program unpacked or built into the home folder, with its own launcher.
+    Local,
 }
 
 impl Source {
@@ -32,6 +37,8 @@ impl Source {
             Source::Apt => "apt",
             Source::Dnf => "dnf",
             Source::Flatpak => "Flatpak",
+            Source::AppImage => "AppImage",
+            Source::Local => "Local app",
         }
     }
 }
@@ -55,6 +62,19 @@ pub struct Package {
     pub user: bool,
     /// Desktop entries the package ships, as absolute paths.
     pub desktop_files: Vec<PathBuf>,
+    /// Where an AppImage or local app lives; None for packages.
+    pub local: Option<Local>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Local {
+    /// The file the launcher runs.
+    pub program: PathBuf,
+    /// The folder the app was unpacked into, when it has one of its own.
+    pub folder: Option<PathBuf>,
+    pub launcher: PathBuf,
+    /// Icons an AppImage integration put in the home folder.
+    pub icons: Vec<PathBuf>,
 }
 
 /// An app with a launcher, and the package it came from.
@@ -95,6 +115,8 @@ impl Inventory {
             leftover_names.extend(rpm::leftovers().into_iter().map(|n| (Source::Dnf, n)));
         }
         packages.extend(flatpak::list());
+        let local = local::list(&packages);
+        packages.extend(local);
         for p in &mut packages {
             p.protected |= advice::protected(&p.name);
         }

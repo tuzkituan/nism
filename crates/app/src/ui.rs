@@ -481,10 +481,7 @@ impl Ui {
         let n = plan.count();
         let dialog = adw::AlertDialog::new(
             Some(&format!("{verb} {n} {}?", if n == 1 { "Package" } else { "Packages" })),
-            Some(&format!(
-                "This frees {}. You may be asked for your password.",
-                fmt::bytes(plan.size())
-            )),
+            Some(&confirm_body(&plan)),
         );
         let list = list();
         for step in &plan.steps {
@@ -628,4 +625,16 @@ fn haystack(parts: &[&str]) -> String {
 /// Row titles are markup; names like "Greeter & Tour" need escaping.
 fn esc(text: &str) -> glib::GString {
     glib::markup_escape_text(text)
+}
+
+fn confirm_body(plan: &Plan) -> String {
+    let mut lines = Vec::new();
+    if plan.size() > 0 {
+        lines.push(format!("This frees {}.", fmt::bytes(plan.size())));
+    }
+    if plan.needs_password() {
+        lines.push("You'll be asked for your password.".into());
+    }
+    lines.extend(plan.notes.iter().cloned());
+    lines.join(" ")
 }

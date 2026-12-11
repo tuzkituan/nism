@@ -38,6 +38,7 @@ fn parse_desc(text: &str) -> Option<Package> {
         protected: false,
         user: false,
         desktop_files: Vec::new(),
+        local: None,
     };
     let mut lines = text.lines();
     while let Some(key) = lines.next() {
