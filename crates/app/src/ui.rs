@@ -520,7 +520,11 @@ impl Ui {
             for d in &plan.data {
                 let row = adw::ActionRow::builder()
                     .title(esc(&d.path.display().to_string()))
-                    .subtitle(if d.root { "System folder" } else { "Your home folder" })
+                    .subtitle(if d.root {
+                        "Needs your password"
+                    } else {
+                        "Your home folder"
+                    })
                     .title_lines(2)
                     .build();
                 row.add_suffix(

@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 use std::fs;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use crate::{Inventory, Source, apps, run};
@@ -12,7 +13,8 @@ use crate::{Inventory, Source, apps, run};
 pub struct DataDir {
     pub path: PathBuf,
     pub size: u64,
-    /// Outside the home folder; deleting it needs the password.
+    /// Outside the home folder, or holds files someone else owns (a container's,
+    /// for example); deleting it needs the password.
     pub root: bool,
 }
 
@@ -37,10 +39,11 @@ pub fn find(inv: &Inventory, i: usize) -> Vec<DataDir> {
     let mut out: Vec<DataDir> = Vec::new();
     let mut add = |path: PathBuf, root: bool| {
         if !out.iter().any(|d| d.path == path) {
+            let (size, foreign) = measure(&path);
             out.push(DataDir {
-                size: size(&path),
+                size,
                 path,
-                root,
+                root: root || foreign,
             });
         }
     };
@@ -123,31 +126,42 @@ fn owned(source: Source, path: &Path) -> bool {
     out.is_none_or(|o| o.status.success())
 }
 
-pub fn size(path: &Path) -> u64 {
+/// Total size, and whether anything inside is not ours to delete (owned by
+/// another user, or a folder we can't read).
+fn measure(path: &Path) -> (u64, bool) {
     let Ok(meta) = fs::symlink_metadata(path) else {
-        return 0;
+        return (0, false);
     };
+    let me = fs::metadata("/proc/self").map_or(meta.uid(), |m| m.uid());
+    let mut foreign = meta.uid() != me;
     if !meta.is_dir() {
-        return meta.len();
+        return (meta.len(), foreign);
     }
     let mut total = 0;
     let mut stack = vec![path.to_path_buf()];
     while let Some(d) = stack.pop() {
         let Ok(entries) = fs::read_dir(&d) else {
+            foreign = true;
             continue;
         };
         for e in entries.flatten() {
             match e.metadata() {
-                Ok(m) if m.is_dir() => stack.push(e.path()),
-                Ok(m) => total += m.len(),
-                Err(_) => {}
+                Ok(m) => {
+                    foreign |= m.uid() != me;
+                    if m.is_dir() {
+                        stack.push(e.path());
+                    } else {
+                        total += m.len();
+                    }
+                }
+                Err(_) => foreign = true,
             }
         }
     }
-    total
+    (total, foreign)
 }
 
-/// Deletes user-owned data; root-owned paths go through `run::privileged`.
+/// Deletes user-owned data; the rest goes through `run::privileged_then_remove`.
 pub fn delete_user(dirs: &[DataDir]) -> Result<(), String> {
     for d in dirs.iter().filter(|d| !d.root) {
         let result = match fs::symlink_metadata(&d.path) {
