@@ -37,6 +37,32 @@ pub fn privileged(args: &[String]) -> Result<(), String> {
     }
 }
 
+/// Runs a change as root, then deletes `paths`, behind one password prompt.
+/// With no command, only deletes.
+pub fn privileged_then_remove(args: &[String], paths: &[String]) -> Result<(), String> {
+    if paths.is_empty() {
+        return privileged(args);
+    }
+    let rm = format!(
+        "rm -rf -- {}",
+        paths.iter().map(|p| quote(p)).collect::<Vec<_>>().join(" ")
+    );
+    let script = if args.is_empty() {
+        rm
+    } else {
+        format!(
+            "{} && {rm}",
+            args.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" ")
+        )
+    };
+    privileged(&["sh".to_string(), "-c".to_string(), script])
+}
+
+/// Single-quotes a word for sh.
+fn quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
+}
+
 /// Runs a change as the user (Flatpak asks polkit by itself).
 pub fn plain(program: &str, args: &[String]) -> Result<(), String> {
     let out = Command::new(program)
@@ -68,5 +94,16 @@ pub fn short_list<S: AsRef<str>>(names: &[S]) -> String {
         0 => head.join(", "),
         1 => format!("{} and 1 other", head.join(", ")),
         n => format!("{} and {n} others", head.join(", ")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quotes() {
+        assert_eq!(quote("/var/lib/way droid"), "'/var/lib/way droid'");
+        assert_eq!(quote("it's"), "'it'\\''s'");
     }
 }

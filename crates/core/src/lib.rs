@@ -2,6 +2,7 @@
 
 mod advice;
 mod apps;
+mod data;
 mod dpkg;
 mod flatpak;
 mod local;
@@ -16,7 +17,8 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub use advice::Hint;
-pub use remove::{Plan, Step, cleanup_plan, plan};
+pub use data::DataDir;
+pub use remove::{Plan, Step, cleanup_plan, find_data, plan};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Source {

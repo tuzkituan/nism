@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use crate::data::{self, DataDir};
 use crate::{Inventory, Source, dpkg, flatpak, pacman, rpm, run};
 
 /// One package manager's share of a removal.
@@ -23,6 +24,9 @@ pub struct Plan {
     pub steps: Vec<Step>,
     /// Things the person should know before confirming, in plain words.
     pub notes: Vec<String>,
+    /// Data the apps leave behind; deleted only when `delete_data` is set.
+    pub data: Vec<DataDir>,
+    pub delete_data: bool,
 }
 
 impl Plan {
@@ -45,17 +49,29 @@ impl Plan {
             .any(|s| matches!(s.source, Source::Pacman | Source::Apt | Source::Dnf))
     }
 
+    pub fn data_size(&self) -> u64 {
+        self.data.iter().map(|d| d.size).sum()
+    }
+
     /// Asks for the password once per package manager. Blocks.
     pub fn run(&self) -> Result<(), String> {
+        let data = if self.delete_data { self.data.as_slice() } else { &[] };
+        // Root-owned data goes in the same password prompt as the package removal.
+        let mut root: Vec<String> = data
+            .iter()
+            .filter(|d| d.root)
+            .map(|d| d.path.display().to_string())
+            .collect();
+        let mut privileged = |args: &[String]| run::privileged_then_remove(args, &std::mem::take(&mut root));
         for s in &self.steps {
             match (s.source, s.cleanup) {
-                (Source::Pacman, _) => run::privileged(&pacman::remove_args(&s.targets))?,
-                (Source::Apt, false) => run::privileged(&dpkg::remove_args(&s.targets))?,
-                (Source::Apt, true) => run::privileged(
+                (Source::Pacman, _) => privileged(&pacman::remove_args(&s.targets))?,
+                (Source::Apt, false) => privileged(&dpkg::remove_args(&s.targets))?,
+                (Source::Apt, true) => privileged(
                     &["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "autoremove", "-y"].map(String::from),
                 )?,
-                (Source::Dnf, false) => run::privileged(&rpm::remove_args(&s.targets))?,
-                (Source::Dnf, true) => run::privileged(&["dnf", "autoremove", "-y"].map(String::from))?,
+                (Source::Dnf, false) => privileged(&rpm::remove_args(&s.targets))?,
+                (Source::Dnf, true) => privileged(&["dnf", "autoremove", "-y"].map(String::from))?,
                 (Source::Flatpak, _) => run::plain("flatpak", &flatpak::remove_args(s.user, &s.targets))?,
                 (Source::AppImage | Source::Local, _) => {
                     for f in &s.files {
@@ -69,7 +85,21 @@ impl Plan {
                 }
             }
         }
-        Ok(())
+        if !root.is_empty() {
+            run::privileged_then_remove(&[], &root)?;
+        }
+        data::delete_user(data)
+    }
+}
+
+/// Adds the data these packages leave behind to a plan, so the person can choose to delete it.
+pub fn find_data(inv: &Inventory, targets: &[usize], plan: &mut Plan) {
+    for &i in targets {
+        for d in data::find(inv, i) {
+            if !plan.data.contains(&d) {
+                plan.data.push(d);
+            }
+        }
     }
 }
 
@@ -176,6 +206,6 @@ pub fn cleanup_plan(inv: &Inventory) -> Plan {
             cleanup: true,
             files: Vec::new(),
         }],
-        notes: Vec::new(),
+        ..Plan::default()
     }
 }

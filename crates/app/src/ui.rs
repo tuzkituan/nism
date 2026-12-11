@@ -465,7 +465,12 @@ impl Ui {
         let inv = self.inv.borrow().clone();
         let ui = self.clone();
         glib::spawn_future_local(async move {
-            let plan = gio::spawn_blocking(move || nism_core::plan(&inv, &targets)).await;
+            let plan = gio::spawn_blocking(move || {
+                let mut plan = nism_core::plan(&inv, &targets)?;
+                nism_core::find_data(&inv, &targets, &mut plan);
+                Ok::<_, String>(plan)
+            })
+            .await;
             match plan {
                 Ok(Ok(plan)) => ui.confirm(plan, "Remove"),
                 Ok(Err(e)) => ui.alert("Can't Remove", &e),
@@ -499,12 +504,41 @@ impl Ui {
                 list.append(&row);
             }
         }
+        // Off by default: settings and saved files are the person's, not the package's.
+        let delete_data = gtk::CheckButton::builder().valign(gtk::Align::Center).build();
+        if !plan.data.is_empty() {
+            let data = adw::ExpanderRow::builder()
+                .title("Also delete app data")
+                .subtitle(format!(
+                    "{} in {} {}: settings, caches and saved files",
+                    fmt::bytes(plan.data_size()),
+                    plan.data.len(),
+                    if plan.data.len() == 1 { "place" } else { "places" }
+                ))
+                .build();
+            data.add_prefix(&delete_data);
+            for d in &plan.data {
+                let row = adw::ActionRow::builder()
+                    .title(esc(&d.path.display().to_string()))
+                    .subtitle(if d.root { "System folder" } else { "Your home folder" })
+                    .title_lines(2)
+                    .build();
+                row.add_suffix(
+                    &gtk::Label::builder()
+                        .label(fmt::bytes(d.size))
+                        .css_classes(["dim-label"])
+                        .build(),
+                );
+                data.add_row(&row);
+            }
+            list.append(&data);
+        }
         dialog.set_extra_child(Some(
             &gtk::ScrolledWindow::builder()
                 .child(&list)
                 .hscrollbar_policy(gtk::PolicyType::Never)
                 .propagate_natural_height(true)
-                .max_content_height(260)
+                .max_content_height(320)
                 .build(),
         ));
         dialog.add_response("cancel", "_Cancel");
@@ -512,7 +546,11 @@ impl Ui {
         dialog.set_response_appearance("go", adw::ResponseAppearance::Destructive);
         dialog.set_close_response("cancel");
         let ui = self.clone();
-        dialog.connect_response(Some("go"), move |_, _| ui.execute(plan.clone()));
+        dialog.connect_response(Some("go"), move |_, _| {
+            let mut plan = plan.clone();
+            plan.delete_data = delete_data.is_active();
+            ui.execute(plan)
+        });
         dialog.present(Some(&self.window));
     }
 
@@ -536,7 +574,8 @@ impl Ui {
 
         let ui = self.clone();
         glib::spawn_future_local(async move {
-            let (n, size) = (plan.count(), plan.size());
+            let n = plan.count();
+            let size = plan.size() + if plan.delete_data { plan.data_size() } else { 0 };
             let result = gio::spawn_blocking(move || plan.run())
                 .await
                 .unwrap_or(Err("Removal crashed".into()));
