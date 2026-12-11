@@ -1,0 +1,14 @@
+# Packs the prebuilt tree from scripts/package.sh; nothing is compiled here.
+pkgname=nism
+pkgver=${NISM_VERSION:-0.0.0}
+pkgrel=1
+pkgdesc='Find and remove software you do not need'
+arch=('x86_64')
+url='https://github.com/tuzkituan/nism'
+license=('MIT')
+depends=('gtk4' 'libadwaita' 'polkit' 'glibc' 'gcc-libs')
+options=('!strip' '!debug')
+
+package() {
+  cp -a "$NISM_STAGE"/. "$pkgdir"/
+}

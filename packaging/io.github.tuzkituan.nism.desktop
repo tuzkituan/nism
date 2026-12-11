@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=NISM
+Comment=Find and remove software you don't need
+Exec=nism
+Icon=io.github.tuzkituan.nism
+Terminal=false
+Categories=System;PackageManager;GTK;
+Keywords=uninstall;remove;bloatware;packages;cleanup;
+StartupNotify=true
