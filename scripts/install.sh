@@ -17,6 +17,8 @@ else
 fi
 install -Dm755 "$built/nism" "$bin/nism"
 install -Dm644 "$root/assets/$app_id.svg" "$share/icons/hicolor/scalable/apps/$app_id.svg"
+# GTK only rescans a theme when its top folder changes.
+touch "$share/icons/hicolor"
 sed "s|^Exec=nism|Exec=$bin/nism|" "$root/packaging/$app_id.desktop" |
   install -Dm644 /dev/stdin "$share/applications/$app_id.desktop"
 
